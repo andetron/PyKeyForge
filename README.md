@@ -13,6 +13,12 @@ A comprehensive Python GUI application for cryptographic operations including RS
 - **Encryption/Decryption**: Support for PKCS1v15 and OAEP schemes
 - **Signing/Verification**: Support for PKCS1v15 and PSS schemes
 
+### AES Operations (New)
+- **Symmetric Key Generation**: Generate 128, 192, or 256-bit keys
+- **Encryption/Decryption**: Secure AES-GCM (Galois/Counter Mode) authenticated encryption
+- **Input/Output**: Support for Text, Hex, and File Input/Output
+- **Key Loading**: Load binary or hex keys from files
+
 ### ECC Operations
 - **Key Generation**: Generate ECC keys for multiple curves
   - NIST curves: P-256, P-384, P-521
