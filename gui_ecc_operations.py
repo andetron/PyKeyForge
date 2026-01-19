@@ -41,6 +41,17 @@ class ECCOperationsTab:
         msg_frame = ttk.LabelFrame(self.parent, text="Message", padding=5)
         msg_frame.pack(fill='both', expand=True, padx=5, pady=5)
         
+        # Format selection
+        fmt_frame_msg = ttk.Frame(msg_frame)
+        fmt_frame_msg.pack(fill='x')
+        ttk.Label(fmt_frame_msg, text="Input Format:").pack(side='left')
+        self.msg_input_fmt = tk.StringVar(value="ASCII")
+        ttk.Radiobutton(fmt_frame_msg, text="ASCII", variable=self.msg_input_fmt, value="ASCII").pack(side='left')
+        ttk.Radiobutton(fmt_frame_msg, text="Hex", variable=self.msg_input_fmt, value="Hex").pack(side='left')
+        
+        ttk.Button(fmt_frame_msg, text="Load Message from File", 
+                  command=self.load_msg_file).pack(side='right')
+        
         self.msg_input = scrolledtext.ScrolledText(msg_frame, height=5)
         self.msg_input.pack(fill='both', expand=True)
         
@@ -62,10 +73,8 @@ class ECCOperationsTab:
         ttk.Button(act_frame, text="Verify Signature", command=self.do_verify).pack(side='left', fill='x', expand=True, padx=2)
 
         # Output
-        out_frame = ttk.LabelFrame(self.parent, text="Signature (Hex or Base64)", padding=5)
+        out_frame = ttk.LabelFrame(self.parent, text="Signature", padding=5)
         out_frame.pack(fill='both', expand=True, padx=5, pady=5)
-        self.sig_output = scrolledtext.ScrolledText(out_frame, height=4)
-        self.sig_output.pack(fill='both', expand=True)
         
         # Footer
         fmt_frame = ttk.Frame(out_frame)
@@ -73,7 +82,12 @@ class ECCOperationsTab:
         self.sig_fmt = tk.StringVar(value="Hex")
         ttk.Radiobutton(fmt_frame, text="Hex Output", variable=self.sig_fmt, value="Hex").pack(side='left')
         ttk.Radiobutton(fmt_frame, text="Base64 Output", variable=self.sig_fmt, value="Base64").pack(side='left')
+        
+        ttk.Button(fmt_frame, text="Save Signature", command=self.save_sig_file).pack(side='right')
 
+        self.sig_output = scrolledtext.ScrolledText(out_frame, height=4)
+        self.sig_output.pack(fill='both', expand=True)
+        
         # Status
         self.status = tk.StringVar(value="Ready")
         ttk.Label(self.parent, textvariable=self.status, relief=tk.SUNKEN, anchor='w').pack(side='bottom', fill='x', padx=5, pady=2)
@@ -81,6 +95,43 @@ class ECCOperationsTab:
     def set_status(self, msg, is_error=False):
         prefix = "❌ " if is_error else "✓ "
         self.status.set(prefix + msg)
+        
+    def load_msg_file(self):
+        filename = filedialog.askopenfilename()
+        if not filename: return
+        try:
+            data = utils.read_file_bytes(filename)
+            try:
+                txt = data.decode('utf-8')
+                self.msg_input.delete('1.0', tk.END)
+                self.msg_input.insert('1.0', txt)
+                self.msg_input_fmt.set("ASCII") 
+                self.set_status("Loaded message text.")
+            except:
+                self.msg_input.delete('1.0', tk.END)
+                self.msg_input.insert('1.0', utils.bytes_to_hex(data))
+                self.msg_input_fmt.set("Hex")
+                self.set_status("Loaded message as Hex.", True)
+        except Exception as e:
+            self.set_status(f"Load error: {str(e)}", True)
+
+    def save_sig_file(self):
+        filename = filedialog.asksaveasfilename()
+        if not filename: return
+        try:
+            txt = self.sig_output.get('1.0', tk.END).strip()
+            if not txt: return
+            
+            # Convert back to bytes based on format
+            if self.sig_fmt.get() == "Hex":
+                data = utils.hex_to_bytes(txt)
+            else:
+                data = utils.base64_to_bytes(txt)
+            
+            utils.write_file_bytes(filename, data)
+            self.set_status(f"Saved signature to {filename}")
+        except Exception as e:
+            self.set_status(f"Save error: {str(e)}", True)
 
     def load_shared_keys(self):
         if self.key_manager.ecc_key:
@@ -164,7 +215,11 @@ class ECCOperationsTab:
              return
         try:
              msg = self.msg_input.get('1.0', tk.END).strip()
-             data = utils.ascii_to_bytes(msg)
+             
+             if self.msg_input_fmt.get() == "ASCII":
+                 data = utils.ascii_to_bytes(msg)
+             else:
+                 data = utils.hex_to_bytes(msg)
              
              # Need curve name for module... 
              # ecc_module.ecc_sign(private_key, data, curve_name, algo)
@@ -190,7 +245,11 @@ class ECCOperationsTab:
              return
         try:
              msg = self.msg_input.get('1.0', tk.END).strip()
-             data = utils.ascii_to_bytes(msg)
+             
+             if self.msg_input_fmt.get() == "ASCII":
+                 data = utils.ascii_to_bytes(msg)
+             else:
+                 data = utils.hex_to_bytes(msg)
              
              sig_txt = self.sig_output.get('1.0', tk.END).strip()
              if self.sig_fmt.get() == "Hex":

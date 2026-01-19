@@ -72,22 +72,30 @@ class RSAKeysTab:
         
         # P and Q
         pq_frame = ttk.Frame(deduct_frame)
-        pq_frame.pack(fill='x', pady=2)
+        pq_frame.pack(fill='both', expand=True, pady=2)
+        
+        # P
         ttk.Label(pq_frame, text="P:").pack(anchor='w')
-        self.p_entry = ttk.Entry(pq_frame)
-        self.p_entry.pack(fill='x')
+        self.p_entry = scrolledtext.ScrolledText(pq_frame, height=3)
+        self.p_entry.pack(fill='x', expand=True, pady=1)
+        
+        # Q
         ttk.Label(pq_frame, text="Q:").pack(anchor='w')
-        self.q_entry = ttk.Entry(pq_frame)
-        self.q_entry.pack(fill='x')
+        self.q_entry = scrolledtext.ScrolledText(pq_frame, height=3)
+        self.q_entry.pack(fill='x', expand=True, pady=1)
         
         # N and E
         ne_frame = ttk.Frame(deduct_frame)
-        ne_frame.pack(fill='x', pady=2)
+        ne_frame.pack(fill='both', expand=True, pady=2)
+        
+        # N
         ttk.Label(ne_frame, text="N (optional if P,Q set):").pack(anchor='w')
-        self.n_entry = ttk.Entry(ne_frame)
-        self.n_entry.pack(fill='x')
+        self.n_entry = scrolledtext.ScrolledText(ne_frame, height=3)
+        self.n_entry.pack(fill='x', expand=True, pady=1)
+        
+        # E
         ttk.Label(ne_frame, text="E (default 10001):").pack(anchor='w')
-        self.e_entry = ttk.Entry(ne_frame)
+        self.e_entry = ttk.Entry(ne_frame) # E is usually small, Entry is fine
         self.e_entry.pack(fill='x')
         self.e_entry.insert(0, "10001")
         
@@ -291,10 +299,10 @@ class RSAKeysTab:
              self.set_status(f"Error parsing text: {str(e)}", True)
 
     def deduce_keys(self):
-        p_str = self.p_entry.get().strip()
-        q_str = self.q_entry.get().strip()
-        n_str = self.n_entry.get().strip()
-        e_str = self.e_entry.get().strip()
+        p_str = self.p_entry.get('1.0', tk.END).strip()
+        q_str = self.q_entry.get('1.0', tk.END).strip()
+        n_str = self.n_entry.get('1.0', tk.END).strip()
+        e_str = self.e_entry.get().strip() # E is still Entry
         
         try:
             e = utils.hex_to_int(e_str) if e_str else 65537

@@ -75,6 +75,8 @@ class RSAOperationsTab:
         ttk.Radiobutton(fmt_frame, text="ASCII", variable=self.enc_input_fmt, value="ASCII").pack(side='left')
         ttk.Radiobutton(fmt_frame, text="Hex", variable=self.enc_input_fmt, value="Hex").pack(side='left')
         
+        ttk.Button(fmt_frame, text="Load File", command=lambda: self.load_data_file(self.enc_input, self.enc_input_fmt)).pack(side='right', padx=5)
+        
         self.enc_input = scrolledtext.ScrolledText(input_frame, height=5)
         self.enc_input.pack(fill='both', expand=True)
         
@@ -105,8 +107,61 @@ class RSAOperationsTab:
         ttk.Radiobutton(fmt_frame2, text="Base64", variable=self.enc_output_fmt, value="Base64").pack(side='left')
         ttk.Radiobutton(fmt_frame2, text="ASCII", variable=self.enc_output_fmt, value="ASCII").pack(side='left')
         
+        ttk.Button(fmt_frame2, text="Save File", command=lambda: self.save_data_file(self.enc_output, self.enc_output_fmt)).pack(side='right', padx=5)
+        
         self.enc_output = scrolledtext.ScrolledText(out_frame, height=5)
         self.enc_output.pack(fill='both', expand=True)
+
+    def load_data_file(self, text_widget, fmt_var):
+        filename = filedialog.askopenfilename()
+        if not filename: return
+        try:
+            # Read bytes
+            data = utils.read_file_bytes(filename)
+            # Convert to selected format logic or just display as Hex?
+            # User wants to load file. If it's binary, it should probably be Hex.
+            # If it's text, it might be ASCII.
+            
+            # Simple heuristic: try utf-8, if fails, use hex
+            try:
+                txt = data.decode('utf-8')
+                # If we decoded it, but user has "Hex" selected, we should convert to Hex string
+                if fmt_var.get() == "Hex":
+                     text_widget.delete('1.0', tk.END)
+                     text_widget.insert('1.0', utils.bytes_to_hex(data))
+                else: 
+                     text_widget.delete('1.0', tk.END)
+                     text_widget.insert('1.0', txt)
+                     fmt_var.set("ASCII") # Auto-switch?
+            except UnicodeDecodeError:
+                # Binary data
+                text_widget.delete('1.0', tk.END)
+                text_widget.insert('1.0', utils.bytes_to_hex(data))
+                fmt_var.set("Hex")
+            
+            self.set_status(f"Loaded file {filename}")
+        except Exception as e:
+            self.set_status(f"Error loading file: {str(e)}", True)
+
+    def save_data_file(self, text_widget, fmt_var):
+        filename = filedialog.asksaveasfilename()
+        if not filename: return
+        try:
+            txt = text_widget.get('1.0', tk.END).strip()
+            if not txt: return
+            
+            fmt = fmt_var.get()
+            if fmt == "Hex":
+                data = utils.hex_to_bytes(txt)
+            elif fmt == "Base64":
+                data = utils.base64_to_bytes(txt)
+            else: # ASCII
+                data = utils.ascii_to_bytes(txt)
+                
+            utils.write_file_bytes(filename, data)
+            self.set_status(f"Saved to {filename}")
+        except Exception as e:
+            self.set_status(f"Error saving file: {str(e)}", True)
 
     # --- SIGNATURE UI ---
     def create_signature_ui(self, parent):

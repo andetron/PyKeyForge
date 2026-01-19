@@ -161,15 +161,8 @@ class ECCKeysTab:
             try:
                 data = utils.read_file_text(filename)
                 priv = ecc_module.load_private_key_from_pem(data)
-                comps = ecc_module.extract_components_from_private_key(priv, "Unknown") 
-                # Note: extract_components needs specific curve name logic if not provided?
-                # Actually, the module usually extracts it from object. 
-                # Let's check ecc_module.py quickly?
-                # It takes (private_key, curve_name). 
-                # We might need to detect curve name from key.
-                # For now let's hope it works or default.
-                # Wait, `extract` signature: def extract_components_from_private_key(private_key, curve_name="Unknown")
-                # But inside it checks instance type.
+                comps, cname = ecc_module.extract_components_from_private_key(priv, "Unknown")
+                # Fix: extract returns (components, curve_name)
                 
                 self.update_displays(priv, priv.public_key(), comps)
                 self.set_status("Loaded Private Key from file.")
@@ -179,7 +172,7 @@ class ECCKeysTab:
             try:
                 data = utils.read_file_bytes(filename)
                 priv = ecc_module.load_private_key_from_der(data)
-                comps = ecc_module.extract_components_from_private_key(priv, "Unknown")
+                comps, cname = ecc_module.extract_components_from_private_key(priv, "Unknown")
                 self.update_displays(priv, priv.public_key(), comps)
                 self.set_status("Loaded Private Key (DER).")
                 return
@@ -197,9 +190,7 @@ class ECCKeysTab:
         
         try:
              priv = ecc_module.load_private_key_from_pem(text)
-             # We need to guess curve for display?
-             # Simple way: just extract components
-             comps = ecc_module.extract_components_from_private_key(priv, "Unknown")
+             comps, cname = ecc_module.extract_components_from_private_key(priv, "Unknown")
              self.update_displays(priv, priv.public_key(), comps)
              self.set_status("Loaded Key from PEM text.")
         except Exception as e:
