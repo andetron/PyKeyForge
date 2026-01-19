@@ -1,3 +1,17 @@
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 2 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
 """
 Utility functions for the cryptography tool.
 Handles format conversions, file I/O, and validation.
@@ -5,13 +19,14 @@ Handles format conversions, file I/O, and validation.
 
 import binascii
 import base64
+import re
 from typing import Union, Tuple
 
 
 def hex_to_bytes(hex_string: str) -> bytes:
     """Convert hex string to bytes."""
-    # Remove spaces and common prefixes
-    hex_string = hex_string.replace(" ", "").replace("0x", "").replace("\\x", "")
+    # Remove all whitespace and common prefixes
+    hex_string = re.sub(r'\s+', '', hex_string).replace("0x", "").replace("\\x", "")
     try:
         return bytes.fromhex(hex_string)
     except ValueError as e:
@@ -64,7 +79,7 @@ def int_to_hex(number: int) -> str:
 
 def hex_to_int(hex_string: str) -> int:
     """Convert hex string to integer."""
-    hex_string = hex_string.replace(" ", "").replace("0x", "")
+    hex_string = re.sub(r'\s+', '', hex_string).replace("0x", "")
     return int(hex_string, 16)
 
 
@@ -94,8 +109,8 @@ def write_file_text(filepath: str, text: str):
 
 def format_hex_display(hex_string: str, bytes_per_line: int = 32) -> str:
     """Format hex string for display with line breaks."""
-    # Remove existing spaces
-    hex_string = hex_string.replace(" ", "")
+    # Remove existing whitespace
+    hex_string = re.sub(r'\s+', '', hex_string)
     # Add spaces between bytes
     spaced = " ".join(hex_string[i:i+2] for i in range(0, len(hex_string), 2))
     # Add line breaks
@@ -108,7 +123,7 @@ def format_hex_display(hex_string: str, bytes_per_line: int = 32) -> str:
 
 def validate_hex_string(hex_string: str) -> Tuple[bool, str]:
     """Validate hex string format."""
-    hex_string = hex_string.replace(" ", "").replace("0x", "").replace("\\x", "")
+    hex_string = re.sub(r'\s+', '', hex_string).replace("0x", "").replace("\\x", "")
     if not hex_string:
         return False, "Empty hex string"
     if len(hex_string) % 2 != 0:

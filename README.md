@@ -110,6 +110,12 @@ python main.py
 - **Encryption Padding**: OAEP is more secure than PKCS1v15
 - **Signature Schemes**: PSS is more secure than PKCS1v15 for RSA
 
-## License
+## License & Disclaimer
 
-This tool is provided as-is for educational purposes.
+This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version.
+
+### Disclaimer
+
+This software is provided 'as is', without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors or copyright holders be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the software or the use or other dealings in the software.
+
+**The author is not responsible for any damage or legal issues caused by the use of this software.** See `LICENSE` for the full GNU General Public License.
