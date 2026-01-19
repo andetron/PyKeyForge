@@ -15,11 +15,23 @@ from gui_ecc_operations import ECCOperationsTab
 from gui_hashing import HashingTab
 
 
+class KeyManager:
+    """Manages shared keys between tabs."""
+    def __init__(self):
+        self.rsa_key = None       # Current RSA Private Key
+        self.rsa_pub_key = None   # Current RSA Public Key
+        self.ecc_key = None       # Current ECC Private Key
+        self.ecc_pub_key = None   # Current ECC Public Key
+        self.ecc_curve = None     # Current ECC Curve Name
+
 class CryptoToolApp:
     def __init__(self, root):
         self.root = root
         self.root.title("Cryptography Tool")
-        self.root.geometry("1000x800")
+        self.root.geometry("1100x850")  # Increased size for unified tabs
+        
+        # Shared state
+        self.key_manager = KeyManager()
         
         # Set minimum window size
         self.root.minsize(900, 700)
@@ -48,22 +60,22 @@ class CryptoToolApp:
         # RSA Keys tab
         rsa_keys_frame = ttk.Frame(self.notebook)
         self.notebook.add(rsa_keys_frame, text="RSA Keys")
-        self.rsa_keys_tab = RSAKeysTab(rsa_keys_frame)
+        self.rsa_keys_tab = RSAKeysTab(rsa_keys_frame, self.key_manager)
         
         # RSA Operations tab
         rsa_ops_frame = ttk.Frame(self.notebook)
         self.notebook.add(rsa_ops_frame, text="RSA Encrypt/Sign")
-        self.rsa_ops_tab = RSAOperationsTab(rsa_ops_frame)
+        self.rsa_ops_tab = RSAOperationsTab(rsa_ops_frame, self.key_manager)
         
         # ECC Keys tab
         ecc_keys_frame = ttk.Frame(self.notebook)
         self.notebook.add(ecc_keys_frame, text="ECC Keys")
-        self.ecc_keys_tab = ECCKeysTab(ecc_keys_frame)
+        self.ecc_keys_tab = ECCKeysTab(ecc_keys_frame, self.key_manager)
         
         # ECC Operations tab
         ecc_ops_frame = ttk.Frame(self.notebook)
         self.notebook.add(ecc_ops_frame, text="ECC Sign/Verify")
-        self.ecc_ops_tab = ECCOperationsTab(ecc_ops_frame)
+        self.ecc_ops_tab = ECCOperationsTab(ecc_ops_frame, self.key_manager)
         
         # Hashing tab
         hash_frame = ttk.Frame(self.notebook)
