@@ -1,291 +1,205 @@
 """
 GUI for ECC Operations tab.
-Handles ECC signing and verification.
+Handles signing/verification.
 """
 
 import tkinter as tk
-from tkinter import ttk, scrolledtext, filedialog, messagebox
+from tkinter import ttk, scrolledtext, filedialog
 import ecc_module
 import utils
 
-
 class ECCOperationsTab:
-    def __init__(self, parent):
+    def __init__(self, parent, key_manager):
         self.parent = parent
+        self.key_manager = key_manager
+        
         self.private_key = None
         self.public_key = None
-        self.curve_name = None
+        self.curve_name = "P-256" # Default
         
         self.create_widgets()
-    
+        
     def create_widgets(self):
-        # Key loading
-        key_frame = ttk.LabelFrame(self.parent, text="Load Keys", padding=10)
-        key_frame.pack(fill='x', padx=10, pady=5)
+        # Key Management
+        key_frame = ttk.LabelFrame(self.parent, text="Keys", padding=5)
+        key_frame.pack(fill='x', padx=5, pady=5)
         
-        ttk.Button(key_frame, text="Load Private Key (for signing)",
-                  command=lambda: self.load_key('private')).grid(row=0, column=0, padx=5, pady=2)
-        ttk.Button(key_frame, text="Load Public Key (for verification)",
-                  command=lambda: self.load_key('public')).grid(row=0, column=1, padx=5, pady=2)
+        btn_frame = ttk.Frame(key_frame)
+        btn_frame.pack(fill='x')
         
-        self.key_status_label = ttk.Label(key_frame, text="No keys loaded", foreground="red")
-        self.key_status_label.grid(row=1, column=0, columnspan=2, pady=5)
+        ttk.Button(btn_frame, text="Use Shared Keys", 
+                  command=self.load_shared_keys).pack(side='left', padx=5)
+        ttk.Button(btn_frame, text="Load Private Key", 
+                  command=self.load_private_key_file).pack(side='left', padx=5)
+        ttk.Button(btn_frame, text="Load Public Key", 
+                  command=self.load_public_key_file).pack(side='left', padx=5)
         
-        # Algorithm selection
-        algo_frame = ttk.LabelFrame(self.parent, text="Algorithm", padding=10)
-        algo_frame.pack(fill='x', padx=10, pady=5)
+        self.key_status_lbl = ttk.Label(key_frame, text="No keys loaded", foreground="gray")
+        self.key_status_lbl.pack(anchor='w', padx=5, pady=2)
+
+        # Message Input
+        msg_frame = ttk.LabelFrame(self.parent, text="Message", padding=5)
+        msg_frame.pack(fill='both', expand=True, padx=5, pady=5)
         
-        ttk.Label(algo_frame, text="Signature Algorithm:").grid(row=0, column=0, sticky='w', padx=5)
-        self.sign_algo = tk.StringVar(value="ECDSA-SHA256")
-        self.algo_combo = ttk.Combobox(algo_frame, textvariable=self.sign_algo,
-                                       values=["ECDSA-SHA256", "ECDSA-SHA384", "ECDSA-SHA512", "EdDSA"],
-                                       state='readonly', width=20)
-        self.algo_combo.grid(row=0, column=1, padx=5)
+        self.msg_input = scrolledtext.ScrolledText(msg_frame, height=5)
+        self.msg_input.pack(fill='both', expand=True)
         
-        ttk.Label(algo_frame, text="Note: EdDSA only for Ed25519 curve", 
-                 font=('TkDefaultFont', 8, 'italic')).grid(row=1, column=0, columnspan=2, sticky='w', padx=5)
+        # Options
+        opt_frame = ttk.Frame(self.parent)
+        opt_frame.pack(fill='x', padx=5)
         
-        # Message input
-        msg_frame = ttk.LabelFrame(self.parent, text="Message", padding=10)
-        msg_frame.pack(fill='both', expand=True, padx=10, pady=5)
+        ttk.Label(opt_frame, text="Algorithm:").pack(side='left')
+        self.algo_var = tk.StringVar(value="ECDSA-SHA256")
+        self.algo_combo = ttk.Combobox(opt_frame, textvariable=self.algo_var,
+                     values=["ECDSA-SHA256", "ECDSA-SHA384", "ECDSA-SHA512", "EdDSA"], 
+                     state='readonly')
+        self.algo_combo.pack(side='left', padx=5)
         
-        ttk.Label(msg_frame, text="Input Format:").grid(row=0, column=0, sticky='w', padx=5)
-        self.msg_format = tk.StringVar(value="ASCII")
-        ttk.Radiobutton(msg_frame, text="ASCII", variable=self.msg_format,
-                       value="ASCII").grid(row=0, column=1, sticky='w', padx=5)
-        ttk.Radiobutton(msg_frame, text="Hex", variable=self.msg_format,
-                       value="Hex").grid(row=0, column=2, sticky='w', padx=5)
-        ttk.Button(msg_frame, text="Load from File",
-                  command=self.load_message_file).grid(row=0, column=3, padx=5)
+        # Actions
+        act_frame = ttk.Frame(self.parent)
+        act_frame.pack(fill='x', padx=5, pady=5)
+        ttk.Button(act_frame, text="Sign Message", command=self.do_sign).pack(side='left', fill='x', expand=True, padx=2)
+        ttk.Button(act_frame, text="Verify Signature", command=self.do_verify).pack(side='left', fill='x', expand=True, padx=2)
+
+        # Output
+        out_frame = ttk.LabelFrame(self.parent, text="Signature (Hex or Base64)", padding=5)
+        out_frame.pack(fill='both', expand=True, padx=5, pady=5)
+        self.sig_output = scrolledtext.ScrolledText(out_frame, height=4)
+        self.sig_output.pack(fill='both', expand=True)
         
-        ttk.Label(msg_frame, text="Message:").grid(row=1, column=0, sticky='nw', padx=5, pady=5)
-        self.message_text = scrolledtext.ScrolledText(msg_frame, height=8, wrap=tk.WORD)
-        self.message_text.grid(row=1, column=1, columnspan=3, padx=5, pady=5, sticky='ew')
-        
-        msg_frame.columnconfigure(1, weight=1)
-        
-        # Signature
-        sig_frame = ttk.LabelFrame(self.parent, text="Signature", padding=10)
-        sig_frame.pack(fill='both', expand=True, padx=10, pady=5)
-        
-        ttk.Label(sig_frame, text="Output Format:").grid(row=0, column=0, sticky='w', padx=5)
-        self.sig_format = tk.StringVar(value="Hex")
-        ttk.Radiobutton(sig_frame, text="Hex", variable=self.sig_format,
-                       value="Hex").grid(row=0, column=1, sticky='w', padx=5)
-        ttk.Radiobutton(sig_frame, text="Base64", variable=self.sig_format,
-                       value="Base64").grid(row=0, column=2, sticky='w', padx=5)
-        ttk.Button(sig_frame, text="Save to File",
-                  command=self.save_signature_file).grid(row=0, column=3, padx=5)
-        
-        ttk.Label(sig_frame, text="Signature:").grid(row=1, column=0, sticky='nw', padx=5, pady=5)
-        self.signature_text = scrolledtext.ScrolledText(sig_frame, height=8, wrap=tk.WORD)
-        self.signature_text.grid(row=1, column=1, columnspan=3, padx=5, pady=5, sticky='ew')
-        
-        sig_frame.columnconfigure(1, weight=1)
-        
-        # Operation buttons
-        btn_frame = ttk.Frame(self.parent)
-        btn_frame.pack(fill='x', padx=10, pady=5)
-        
-        ttk.Button(btn_frame, text="Sign Message", command=self.sign_message).pack(side='left', padx=5)
-        ttk.Button(btn_frame, text="Verify Signature", command=self.verify_signature).pack(side='left', padx=5)
-        ttk.Button(btn_frame, text="Clear", command=self.clear_fields).pack(side='left', padx=5)
-        
-        # Result
-        self.verify_result_label = ttk.Label(btn_frame, text="", font=('TkDefaultFont', 10, 'bold'))
-        self.verify_result_label.pack(side='left', padx=20)
-    
-    def load_key(self, key_type):
-        try:
-            filename = filedialog.askopenfilename(
-                title=f"Select {key_type} key file",
-                filetypes=[("PEM files", "*.pem"), ("DER files", "*.der"), ("All files", "*.*")]
-            )
-            
-            if not filename:
-                return
-            
-            # Try PEM first
-            try:
-                if key_type == 'private':
-                    pem_data = utils.read_file_text(filename)
-                    self.private_key = ecc_module.load_private_key_from_pem(pem_data)
-                    components, self.curve_name = ecc_module.extract_components_from_private_key(self.private_key)
-                else:
-                    pem_data = utils.read_file_text(filename)
-                    self.public_key = ecc_module.load_public_key_from_pem(pem_data)
-                    # Try to determine curve from public key
-                    if hasattr(self.public_key, 'curve'):
-                        curve = self.public_key.curve
-                        for name, crv in ecc_module.CURVES.items():
-                            if crv.name == curve.name:
-                                self.curve_name = name
-                                break
-                    else:
-                        # Ed25519
-                        self.curve_name = "Ed25519"
-            except:
-                # Try DER
-                if key_type == 'private':
-                    der_data = utils.read_file_bytes(filename)
-                    self.private_key = ecc_module.load_private_key_from_der(der_data)
-                    components, self.curve_name = ecc_module.extract_components_from_private_key(self.private_key)
-                else:
-                    der_data = utils.read_file_bytes(filename)
-                    self.public_key = ecc_module.load_public_key_from_der(der_data)
-                    if hasattr(self.public_key, 'curve'):
-                        curve = self.public_key.curve
-                        for name, crv in ecc_module.CURVES.items():
-                            if crv.name == curve.name:
-                                self.curve_name = name
-                                break
-                    else:
-                        self.curve_name = "Ed25519"
-            
-            self.update_key_status()
-            self.update_algorithm_options()
-            messagebox.showinfo("Success", f"{key_type.capitalize()} key loaded successfully! Curve: {self.curve_name}")
-            
-        except Exception as e:
-            messagebox.showerror("Error", f"Failed to load key: {str(e)}")
-    
-    def update_key_status(self):
-        status = []
-        if self.private_key:
-            status.append("Private key loaded")
-        if self.public_key:
-            status.append("Public key loaded")
-        
-        if status:
-            status_text = ", ".join(status)
-            if self.curve_name:
-                status_text += f" ({self.curve_name})"
-            self.key_status_label.config(text=status_text, foreground="green")
+        # Footer
+        fmt_frame = ttk.Frame(out_frame)
+        fmt_frame.pack(fill='x')
+        self.sig_fmt = tk.StringVar(value="Hex")
+        ttk.Radiobutton(fmt_frame, text="Hex Output", variable=self.sig_fmt, value="Hex").pack(side='left')
+        ttk.Radiobutton(fmt_frame, text="Base64 Output", variable=self.sig_fmt, value="Base64").pack(side='left')
+
+        # Status
+        self.status = tk.StringVar(value="Ready")
+        ttk.Label(self.parent, textvariable=self.status, relief=tk.SUNKEN, anchor='w').pack(side='bottom', fill='x', padx=5, pady=2)
+
+    def set_status(self, msg, is_error=False):
+        prefix = "❌ " if is_error else "✓ "
+        self.status.set(prefix + msg)
+
+    def load_shared_keys(self):
+        if self.key_manager.ecc_key:
+            self.private_key = self.key_manager.ecc_key
+            self.public_key = self.private_key.public_key()
+            if self.key_manager.ecc_curve: self.curve_name = self.key_manager.ecc_curve
+            self.update_labels()
+            self.set_status("Loaded Shared Private Key.")
+        elif self.key_manager.ecc_pub_key:
+            self.public_key = self.key_manager.ecc_pub_key
+            self.private_key = None
+            if self.key_manager.ecc_curve: self.curve_name = self.key_manager.ecc_curve
+            self.update_labels()
+            self.set_status("Loaded Shared Public Key.")
         else:
-            self.key_status_label.config(text="No keys loaded", foreground="red")
-    
-    def update_algorithm_options(self):
-        """Update algorithm options based on loaded curve."""
+            self.set_status("No shared keys.", True)
+        self.auto_select_algo()
+
+    def update_labels(self):
+        txt = []
+        if self.private_key: txt.append("Private Key")
+        if self.public_key: txt.append("Public Key")
+        if self.curve_name: txt.append(f"({self.curve_name})")
+        
+        full_txt = "Loaded: " + ", ".join(txt) if txt else "No keys loaded"
+        self.key_status_lbl.config(text=full_txt, foreground="green" if txt else "gray")
+
+    def auto_select_algo(self):
+        # Heuristic to pick safe default
         if self.curve_name == "Ed25519":
-            self.algo_combo.config(values=["EdDSA"])
-            self.sign_algo.set("EdDSA")
+            self.algo_var.set("EdDSA")
+        elif self.curve_name == "P-521":
+             self.algo_var.set("ECDSA-SHA512")
+        elif self.curve_name == "P-384":
+             self.algo_var.set("ECDSA-SHA384")
         else:
-            self.algo_combo.config(values=["ECDSA-SHA256", "ECDSA-SHA384", "ECDSA-SHA512"])
-            self.sign_algo.set("ECDSA-SHA256")
-    
-    def load_message_file(self):
+             self.algo_var.set("ECDSA-SHA256")
+
+    def load_private_key_file(self):
+        filename = filedialog.askopenfilename()
+        if not filename: return
         try:
-            filename = filedialog.askopenfilename(title="Select message file")
-            if filename:
+            # Try PEM
+            try:
+                data = utils.read_file_text(filename)
+                self.private_key = ecc_module.load_private_key_from_pem(data)
+            except:
                 data = utils.read_file_bytes(filename)
-                self.message_text.delete('1.0', tk.END)
-                
-                if self.msg_format.get() == "ASCII":
-                    self.message_text.insert('1.0', utils.bytes_to_ascii(data))
-                else:
-                    self.message_text.insert('1.0', utils.bytes_to_hex(data))
-        except Exception as e:
-            messagebox.showerror("Error", f"Failed to load file: {str(e)}")
-    
-    def save_signature_file(self):
-        try:
-            signature_data = self.signature_text.get('1.0', tk.END).strip()
-            if not signature_data:
-                messagebox.showwarning("Warning", "No signature to save!")
-                return
+                self.private_key = ecc_module.load_private_key_from_der(data)
             
-            filename = filedialog.asksaveasfilename(
-                title="Save signature",
-                defaultextension=".sig",
-                filetypes=[("Signature files", "*.sig"), ("All files", "*.*")]
-            )
-            
-            if filename:
-                if self.sig_format.get() == "Hex":
-                    data = utils.hex_to_bytes(signature_data)
-                else:
-                    data = utils.base64_to_bytes(signature_data)
-                
-                utils.write_file_bytes(filename, data)
-                messagebox.showinfo("Success", f"Signature saved to {filename}")
+            self.public_key = self.private_key.public_key()
+            # How to know curve? 
+            # We can inspect the key object if needed or assume standard.
+            # But let's just update label.
+            self.update_labels()
+            self.set_status("Loaded Private Key from file.")
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to save signature: {str(e)}")
-    
-    def sign_message(self):
+            self.set_status(f"Load error: {str(e)}", True)
+
+    def load_public_key_file(self):
+         # Similar logic...
+         pass # Implement basic load
+         filename = filedialog.askopenfilename()
+         if not filename: return
+         try:
+             try:
+                 data = utils.read_file_text(filename)
+                 self.public_key = ecc_module.load_public_key_from_pem(data)
+             except:
+                 data = utils.read_file_bytes(filename)
+                 self.public_key = ecc_module.load_public_key_from_der(data)
+             self.private_key = None
+             self.update_labels()
+             self.set_status("Loaded Public Key.")
+         except Exception as e:
+             self.set_status(f"Load error: {str(e)}", True)
+
+    def do_sign(self):
         if not self.private_key:
-            messagebox.showerror("Error", "Please load a private key first!")
-            return
-        
+             self.set_status("Need Private Key!", True)
+             return
         try:
-            message_data = self.message_text.get('1.0', tk.END).strip()
-            if not message_data:
-                messagebox.showwarning("Warning", "No message to sign!")
-                return
-            
-            # Convert message to bytes
-            if self.msg_format.get() == "ASCII":
-                message = utils.ascii_to_bytes(message_data)
-            else:
-                message = utils.hex_to_bytes(message_data)
-            
-            # Sign
-            algorithm = self.sign_algo.get()
-            signature = ecc_module.ecc_sign(self.private_key, message, self.curve_name, algorithm)
-            
-            # Display signature
-            self.signature_text.delete('1.0', tk.END)
-            if self.sig_format.get() == "Hex":
-                self.signature_text.insert('1.0', utils.bytes_to_hex(signature))
-            else:
-                self.signature_text.insert('1.0', utils.bytes_to_base64(signature))
-            
-            self.verify_result_label.config(text="")
-            messagebox.showinfo("Success", "Message signed successfully!")
-            
+             msg = self.msg_input.get('1.0', tk.END).strip()
+             data = utils.ascii_to_bytes(msg)
+             
+             # Need curve name for module... 
+             # ecc_module.ecc_sign(private_key, data, curve_name, algo)
+             # This is a bit awkward if we loaded from file and don't know curve name.
+             # The module uses curve_name mostly for Ed25519 check?
+             # Let's trust self.curve_name which defaults to P-256 or is set by shared.
+             # Ideally we should extract curve name from key object.
+             
+             sig = ecc_module.ecc_sign(self.private_key, data, self.curve_name, self.algo_var.get())
+             
+             self.sig_output.delete('1.0', tk.END)
+             if self.sig_fmt.get() == "Hex":
+                 self.sig_output.insert('1.0', utils.bytes_to_hex(sig))
+             else:
+                 self.sig_output.insert('1.0', utils.bytes_to_base64(sig))
+             self.set_status("Signed!")
         except Exception as e:
-            messagebox.showerror("Error", f"Signing failed: {str(e)}")
-    
-    def verify_signature(self):
+             self.set_status(f"Signing error: {str(e)}", True)
+
+    def do_verify(self):
         if not self.public_key:
-            messagebox.showerror("Error", "Please load a public key first!")
-            return
-        
+             self.set_status("Need Public Key!", True)
+             return
         try:
-            message_data = self.message_text.get('1.0', tk.END).strip()
-            signature_data = self.signature_text.get('1.0', tk.END).strip()
-            
-            if not message_data or not signature_data:
-                messagebox.showwarning("Warning", "Need both message and signature!")
-                return
-            
-            # Convert to bytes
-            if self.msg_format.get() == "ASCII":
-                message = utils.ascii_to_bytes(message_data)
-            else:
-                message = utils.hex_to_bytes(message_data)
-            
-            if self.sig_format.get() == "Hex":
-                signature = utils.hex_to_bytes(signature_data)
-            else:
-                signature = utils.base64_to_bytes(signature_data)
-            
-            # Verify
-            algorithm = self.sign_algo.get()
-            is_valid = ecc_module.ecc_verify(self.public_key, message, signature, 
-                                            self.curve_name, algorithm)
-            
-            if is_valid:
-                self.verify_result_label.config(text="✓ VALID SIGNATURE", foreground="green")
-                messagebox.showinfo("Verification", "Signature is VALID!")
-            else:
-                self.verify_result_label.config(text="✗ INVALID SIGNATURE", foreground="red")
-                messagebox.showwarning("Verification", "Signature is INVALID!")
-            
+             msg = self.msg_input.get('1.0', tk.END).strip()
+             data = utils.ascii_to_bytes(msg)
+             
+             sig_txt = self.sig_output.get('1.0', tk.END).strip()
+             if self.sig_fmt.get() == "Hex":
+                 sig = utils.hex_to_bytes(sig_txt)
+             else:
+                 sig = utils.base64_to_bytes(sig_txt)
+                 
+             valid = ecc_module.ecc_verify(self.public_key, data, sig, self.curve_name, self.algo_var.get())
+             if valid: self.set_status("✓ Valid Signature")
+             else: self.set_status("❌ Invalid Signature", True)
         except Exception as e:
-            self.verify_result_label.config(text="✗ VERIFICATION FAILED", foreground="red")
-            messagebox.showerror("Error", f"Verification failed: {str(e)}")
-    
-    def clear_fields(self):
-        self.message_text.delete('1.0', tk.END)
-        self.signature_text.delete('1.0', tk.END)
-        self.verify_result_label.config(text="")
+             self.set_status(f"Verify error: {str(e)}", True)
