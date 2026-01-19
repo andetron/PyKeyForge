@@ -1,410 +1,333 @@
 """
 GUI for RSA Operations tab.
-Handles encryption, decryption, signing, and verification.
+Handles encryption/decryption and signing/verification.
 """
 
 import tkinter as tk
-from tkinter import ttk, scrolledtext, filedialog, messagebox
+from tkinter import ttk, scrolledtext, filedialog
 import rsa_module
 import utils
 
-
 class RSAOperationsTab:
-    def __init__(self, parent):
+    def __init__(self, parent, key_manager):
         self.parent = parent
+        self.key_manager = key_manager
+        
+        # Local key references (can be different from shared if loaded locally)
         self.private_key = None
         self.public_key = None
         
         self.create_widgets()
     
     def create_widgets(self):
-        # Create notebook for sub-operations
-        notebook = ttk.Notebook(self.parent)
-        notebook.pack(fill='both', expand=True, padx=5, pady=5)
+        # Notebook for Operations (Encrypt/Decrypt vs Sign/Verify)
+        self.notebook = ttk.Notebook(self.parent)
+        self.notebook.pack(fill='both', expand=True, padx=5, pady=5)
         
-        # Tab 1: Encrypt/Decrypt
-        crypt_frame = ttk.Frame(notebook)
-        notebook.add(crypt_frame, text="Encrypt/Decrypt")
-        self.create_encrypt_decrypt_tab(crypt_frame)
+        # 1. Encryption Tab
+        enc_frame = ttk.Frame(self.notebook)
+        self.notebook.add(enc_frame, text="Encrypt / Decrypt")
+        self.create_encryption_ui(enc_frame)
         
-        # Tab 2: Sign/Verify
-        sign_frame = ttk.Frame(notebook)
-        notebook.add(sign_frame, text="Sign/Verify")
-        self.create_sign_verify_tab(sign_frame)
-    
-    def create_encrypt_decrypt_tab(self, parent):
-        # Key loading
-        key_frame = ttk.LabelFrame(parent, text="Load Keys", padding=10)
-        key_frame.pack(fill='x', padx=10, pady=5)
+        # 2. Signature Tab
+        sig_frame = ttk.Frame(self.notebook)
+        self.notebook.add(sig_frame, text="Sign / Verify")
+        self.create_signature_ui(sig_frame)
+
+        # Status Bar
+        self.status_var = tk.StringVar(value="Ready")
+        status_label = ttk.Label(self.parent, textvariable=self.status_var, relief=tk.SUNKEN, anchor='w')
+        status_label.pack(side='bottom', fill='x', padx=5, pady=2)
+
+    def set_status(self, msg, is_error=False):
+        # Ideally red text for error, but standard label for now
+        prefix = "❌ " if is_error else "✓ "
+        self.status_var.set(prefix + msg)
+
+    # --- ENCRYPTION UI ---
+    def create_encryption_ui(self, parent):
+        # Key Management
+        key_frame = ttk.LabelFrame(parent, text="Keys", padding=5)
+        key_frame.pack(fill='x', padx=5, pady=5)
         
-        ttk.Button(key_frame, text="Load Public Key (for encryption)", 
-                  command=lambda: self.load_key('public')).grid(row=0, column=0, padx=5, pady=2)
-        ttk.Button(key_frame, text="Load Private Key (for decryption)", 
-                  command=lambda: self.load_key('private')).grid(row=0, column=1, padx=5, pady=2)
+        btn_frame = ttk.Frame(key_frame)
+        btn_frame.pack(fill='x')
         
-        self.key_status_label = ttk.Label(key_frame, text="No keys loaded", foreground="red")
-        self.key_status_label.grid(row=1, column=0, columnspan=2, pady=5)
-        
-        # Algorithm selection
-        algo_frame = ttk.LabelFrame(parent, text="Algorithm", padding=10)
-        algo_frame.pack(fill='x', padx=10, pady=5)
-        
-        ttk.Label(algo_frame, text="Encryption Algorithm:").grid(row=0, column=0, sticky='w', padx=5)
-        self.encrypt_algo = tk.StringVar(value="OAEP-SHA256")
-        algo_combo = ttk.Combobox(algo_frame, textvariable=self.encrypt_algo,
-                                  values=["PKCS1v15", "OAEP-SHA1", "OAEP-SHA256", "OAEP-SHA512"],
-                                  state='readonly', width=20)
-        algo_combo.grid(row=0, column=1, padx=5)
+        ttk.Button(btn_frame, text="Use Generated/Shared Keys", 
+                  command=self.load_shared_keys).pack(side='left', padx=5)
+        ttk.Button(btn_frame, text="Load Private Key (PEM/DER)", 
+                  command=self.load_private_key_file).pack(side='left', padx=5)
+        ttk.Button(btn_frame, text="Load Public Key (PEM/DER)", 
+                  command=self.load_public_key_file).pack(side='left', padx=5)
+
+        self.key_status_label = ttk.Label(key_frame, text="No keys loaded", foreground="gray")
+        self.key_status_label.pack(anchor='w', padx=5, pady=2)
         
         # Input
-        input_frame = ttk.LabelFrame(parent, text="Input", padding=10)
-        input_frame.pack(fill='both', expand=True, padx=10, pady=5)
+        input_frame = ttk.LabelFrame(parent, text="Input Data", padding=5)
+        input_frame.pack(fill='both', expand=True, padx=5, pady=5)
         
-        ttk.Label(input_frame, text="Input Format:").grid(row=0, column=0, sticky='w', padx=5)
-        self.input_format = tk.StringVar(value="ASCII")
-        ttk.Radiobutton(input_frame, text="ASCII", variable=self.input_format, 
-                       value="ASCII").grid(row=0, column=1, sticky='w', padx=5)
-        ttk.Radiobutton(input_frame, text="Hex", variable=self.input_format, 
-                       value="Hex").grid(row=0, column=2, sticky='w', padx=5)
-        ttk.Button(input_frame, text="Load from File", 
-                  command=self.load_input_file).grid(row=0, column=3, padx=5)
+        # Format selection
+        fmt_frame = ttk.Frame(input_frame)
+        fmt_frame.pack(fill='x')
+        ttk.Label(fmt_frame, text="Format:").pack(side='left')
+        self.enc_input_fmt = tk.StringVar(value="ASCII")
+        ttk.Radiobutton(fmt_frame, text="ASCII", variable=self.enc_input_fmt, value="ASCII").pack(side='left')
+        ttk.Radiobutton(fmt_frame, text="Hex", variable=self.enc_input_fmt, value="Hex").pack(side='left')
         
-        ttk.Label(input_frame, text="Input Data:").grid(row=1, column=0, sticky='nw', padx=5, pady=5)
-        self.input_text = scrolledtext.ScrolledText(input_frame, height=8, wrap=tk.WORD)
-        self.input_text.grid(row=1, column=1, columnspan=3, padx=5, pady=5, sticky='ew')
+        self.enc_input = scrolledtext.ScrolledText(input_frame, height=5)
+        self.enc_input.pack(fill='both', expand=True)
         
-        input_frame.columnconfigure(1, weight=1)
+        # Algorithm
+        algo_frame = ttk.Frame(parent)
+        algo_frame.pack(fill='x', padx=5)
+        ttk.Label(algo_frame, text="Algorithm:").pack(side='left')
+        self.enc_algo = tk.StringVar(value="OAEP-SHA256")
+        ttk.Combobox(algo_frame, textvariable=self.enc_algo, 
+                     values=["OAEP-SHA256", "OAEP-SHA512", "OAEP-SHA1", "PKCS1v15"], 
+                     state='readonly').pack(side='left', padx=5)
         
-        # Operation buttons
-        btn_frame = ttk.Frame(parent)
-        btn_frame.pack(fill='x', padx=10, pady=5)
-        
-        ttk.Button(btn_frame, text="Encrypt", command=self.encrypt_data).pack(side='left', padx=5)
-        ttk.Button(btn_frame, text="Decrypt", command=self.decrypt_data).pack(side='left', padx=5)
-        ttk.Button(btn_frame, text="Clear", command=self.clear_crypt_fields).pack(side='left', padx=5)
+        # Actions
+        act_frame = ttk.Frame(parent)
+        act_frame.pack(fill='x', padx=5, pady=5)
+        ttk.Button(act_frame, text="Encrypt (needs Public Key)", command=self.do_encrypt).pack(side='left', fill='x', expand=True, padx=2)
+        ttk.Button(act_frame, text="Decrypt (needs Private Key)", command=self.do_decrypt).pack(side='left', fill='x', expand=True, padx=2)
         
         # Output
-        output_frame = ttk.LabelFrame(parent, text="Output", padding=10)
-        output_frame.pack(fill='both', expand=True, padx=10, pady=5)
+        out_frame = ttk.LabelFrame(parent, text="Output Data", padding=5)
+        out_frame.pack(fill='both', expand=True, padx=5, pady=5)
         
-        ttk.Label(output_frame, text="Output Format:").grid(row=0, column=0, sticky='w', padx=5)
-        self.output_format = tk.StringVar(value="Hex")
-        ttk.Radiobutton(output_frame, text="ASCII", variable=self.output_format, 
-                       value="ASCII").grid(row=0, column=1, sticky='w', padx=5)
-        ttk.Radiobutton(output_frame, text="Hex", variable=self.output_format, 
-                       value="Hex").grid(row=0, column=2, sticky='w', padx=5)
-        ttk.Button(output_frame, text="Save to File", 
-                  command=self.save_output_file).grid(row=0, column=3, padx=5)
+        fmt_frame2 = ttk.Frame(out_frame)
+        fmt_frame2.pack(fill='x')
+        ttk.Label(fmt_frame2, text="Format:").pack(side='left')
+        self.enc_output_fmt = tk.StringVar(value="Hex")
+        ttk.Radiobutton(fmt_frame2, text="Hex", variable=self.enc_output_fmt, value="Hex").pack(side='left')
+        ttk.Radiobutton(fmt_frame2, text="Base64", variable=self.enc_output_fmt, value="Base64").pack(side='left')
+        ttk.Radiobutton(fmt_frame2, text="ASCII", variable=self.enc_output_fmt, value="ASCII").pack(side='left')
         
-        ttk.Label(output_frame, text="Output Data:").grid(row=1, column=0, sticky='nw', padx=5, pady=5)
-        self.output_text = scrolledtext.ScrolledText(output_frame, height=8, wrap=tk.WORD)
-        self.output_text.grid(row=1, column=1, columnspan=3, padx=5, pady=5, sticky='ew')
+        self.enc_output = scrolledtext.ScrolledText(out_frame, height=5)
+        self.enc_output.pack(fill='both', expand=True)
+
+    # --- SIGNATURE UI ---
+    def create_signature_ui(self, parent):
+        # Key Management (Replicated or shared widgets? Separate is simpler for logic)
+        key_frame = ttk.LabelFrame(parent, text="Keys", padding=5)
+        key_frame.pack(fill='x', padx=5, pady=5)
         
-        output_frame.columnconfigure(1, weight=1)
+        btn_frame = ttk.Frame(key_frame)
+        btn_frame.pack(fill='x')
+        
+        ttk.Button(btn_frame, text="Use Generated/Shared Keys", 
+                  command=self.load_shared_keys).pack(side='left', padx=5)
+        ttk.Button(btn_frame, text="Load Private Key", 
+                  command=self.load_private_key_file).pack(side='left', padx=5)
+        ttk.Button(btn_frame, text="Load Public Key", 
+                  command=self.load_public_key_file).pack(side='left', padx=5)
+        
+        self.sig_key_status_label = ttk.Label(key_frame, text="No keys loaded", foreground="gray")
+        self.sig_key_status_label.pack(anchor='w', padx=5, pady=2)
+        
+        # Message
+        msg_frame = ttk.LabelFrame(parent, text="Message to Sign/Verify", padding=5)
+        msg_frame.pack(fill='both', expand=True, padx=5, pady=5)
+        self.sig_input = scrolledtext.ScrolledText(msg_frame, height=5)
+        self.sig_input.pack(fill='both', expand=True)
+        
+        # Algorithm
+        algo_frame = ttk.Frame(parent)
+        algo_frame.pack(fill='x', padx=5)
+        ttk.Label(algo_frame, text="Algorithm:").pack(side='left')
+        self.sig_algo = tk.StringVar(value="PSS-SHA256")
+        ttk.Combobox(algo_frame, textvariable=self.sig_algo, 
+                     values=["PSS-SHA256", "PSS-SHA512", "PKCS1v15-SHA256", "PKCS1v15-SHA512"], 
+                     state='readonly').pack(side='left', padx=5)
+        
+        # Actions
+        act_frame = ttk.Frame(parent)
+        act_frame.pack(fill='x', padx=5, pady=5)
+        ttk.Button(act_frame, text="Sign Message", command=self.do_sign).pack(side='left', fill='x', expand=True, padx=2)
+        ttk.Button(act_frame, text="Verify Signature", command=self.do_verify).pack(side='left', fill='x', expand=True, padx=2)
+        
+        # Signature Input/Output
+        sig_io_frame = ttk.LabelFrame(parent, text="Signature Data", padding=5)
+        sig_io_frame.pack(fill='both', expand=True, padx=5, pady=5)
+        
+        self.sig_output = scrolledtext.ScrolledText(sig_io_frame, height=4)
+        self.sig_output.pack(fill='both', expand=True)
+        
+    # --- LOGIC ---
     
-    def create_sign_verify_tab(self, parent):
-        # Key loading
-        key_frame = ttk.LabelFrame(parent, text="Load Keys", padding=10)
-        key_frame.pack(fill='x', padx=10, pady=5)
-        
-        ttk.Button(key_frame, text="Load Private Key (for signing)", 
-                  command=lambda: self.load_key('private')).grid(row=0, column=0, padx=5, pady=2)
-        ttk.Button(key_frame, text="Load Public Key (for verification)", 
-                  command=lambda: self.load_key('public')).grid(row=0, column=1, padx=5, pady=2)
-        
-        self.sign_key_status_label = ttk.Label(key_frame, text="No keys loaded", foreground="red")
-        self.sign_key_status_label.grid(row=1, column=0, columnspan=2, pady=5)
-        
-        # Algorithm selection
-        algo_frame = ttk.LabelFrame(parent, text="Algorithm", padding=10)
-        algo_frame.pack(fill='x', padx=10, pady=5)
-        
-        ttk.Label(algo_frame, text="Signature Algorithm:").grid(row=0, column=0, sticky='w', padx=5)
-        self.sign_algo = tk.StringVar(value="PSS-SHA256")
-        algo_combo = ttk.Combobox(algo_frame, textvariable=self.sign_algo,
-                                  values=["PKCS1v15-SHA256", "PKCS1v15-SHA512", "PSS-SHA256", "PSS-SHA512"],
-                                  state='readonly', width=20)
-        algo_combo.grid(row=0, column=1, padx=5)
-        
-        # Message input
-        msg_frame = ttk.LabelFrame(parent, text="Message", padding=10)
-        msg_frame.pack(fill='both', expand=True, padx=10, pady=5)
-        
-        ttk.Label(msg_frame, text="Input Format:").grid(row=0, column=0, sticky='w', padx=5)
-        self.msg_format = tk.StringVar(value="ASCII")
-        ttk.Radiobutton(msg_frame, text="ASCII", variable=self.msg_format, 
-                       value="ASCII").grid(row=0, column=1, sticky='w', padx=5)
-        ttk.Radiobutton(msg_frame, text="Hex", variable=self.msg_format, 
-                       value="Hex").grid(row=0, column=2, sticky='w', padx=5)
-        ttk.Button(msg_frame, text="Load from File", 
-                  command=self.load_message_file).grid(row=0, column=3, padx=5)
-        
-        ttk.Label(msg_frame, text="Message:").grid(row=1, column=0, sticky='nw', padx=5, pady=5)
-        self.message_text = scrolledtext.ScrolledText(msg_frame, height=6, wrap=tk.WORD)
-        self.message_text.grid(row=1, column=1, columnspan=3, padx=5, pady=5, sticky='ew')
-        
-        msg_frame.columnconfigure(1, weight=1)
-        
-        # Signature
-        sig_frame = ttk.LabelFrame(parent, text="Signature", padding=10)
-        sig_frame.pack(fill='both', expand=True, padx=10, pady=5)
-        
-        ttk.Label(sig_frame, text="Signature (Hex):").grid(row=0, column=0, sticky='nw', padx=5, pady=5)
-        self.signature_text = scrolledtext.ScrolledText(sig_frame, height=6, wrap=tk.WORD)
-        self.signature_text.grid(row=0, column=1, padx=5, pady=5, sticky='ew')
-        
-        sig_frame.columnconfigure(1, weight=1)
-        
-        # Operation buttons
-        btn_frame = ttk.Frame(parent)
-        btn_frame.pack(fill='x', padx=10, pady=5)
-        
-        ttk.Button(btn_frame, text="Sign", command=self.sign_message).pack(side='left', padx=5)
-        ttk.Button(btn_frame, text="Verify", command=self.verify_signature).pack(side='left', padx=5)
-        ttk.Button(btn_frame, text="Clear", command=self.clear_sign_fields).pack(side='left', padx=5)
-        
-        # Result
-        self.verify_result_label = ttk.Label(btn_frame, text="", font=('TkDefaultFont', 10, 'bold'))
-        self.verify_result_label.pack(side='left', padx=20)
-    
-    def load_key(self, key_type):
-        try:
-            filename = filedialog.askopenfilename(
-                title=f"Select {key_type} key file",
-                filetypes=[("PEM files", "*.pem"), ("DER files", "*.der"), ("All files", "*.*")]
-            )
-            
-            if not filename:
-                return
-            
-            # Try PEM first
-            try:
-                if key_type == 'private':
-                    pem_data = utils.read_file_text(filename)
-                    self.private_key = rsa_module.load_private_key_from_pem(pem_data)
-                else:
-                    pem_data = utils.read_file_text(filename)
-                    self.public_key = rsa_module.load_public_key_from_pem(pem_data)
-            except:
-                # Try DER
-                if key_type == 'private':
-                    der_data = utils.read_file_bytes(filename)
-                    self.private_key = rsa_module.load_private_key_from_der(der_data)
-                else:
-                    der_data = utils.read_file_bytes(filename)
-                    self.public_key = rsa_module.load_public_key_from_der(der_data)
-            
-            self.update_key_status()
-            messagebox.showinfo("Success", f"{key_type.capitalize()} key loaded successfully!")
-            
-        except Exception as e:
-            messagebox.showerror("Error", f"Failed to load key: {str(e)}")
-    
-    def update_key_status(self):
+    def update_key_labels(self):
         status = []
-        if self.private_key:
-            status.append("Private key loaded")
-        if self.public_key:
-            status.append("Public key loaded")
+        if self.private_key: status.append("Private Key: Loaded")
+        if self.public_key: status.append("Public Key: Loaded")
         
-        if status:
-            status_text = ", ".join(status)
-            self.key_status_label.config(text=status_text, foreground="green")
-            self.sign_key_status_label.config(text=status_text, foreground="green")
+        txt = " | ".join(status) if status else "No keys loaded"
+        
+        # Update both labels
+        color = "green" if status else "gray"
+        self.key_status_label.config(text=txt, foreground=color)
+        self.sig_key_status_label.config(text=txt, foreground=color)
+
+    def load_shared_keys(self):
+        if self.key_manager.rsa_key:
+            self.private_key = self.key_manager.rsa_key
+            self.public_key = self.private_key.public_key()
+            self.set_status("Loaded Private & Public key from Shared Manager.")
+        elif self.key_manager.rsa_pub_key:
+            self.private_key = None
+            self.public_key = self.key_manager.rsa_pub_key
+            self.set_status("Loaded Public key from Shared Manager.")
         else:
-            self.key_status_label.config(text="No keys loaded", foreground="red")
-            self.sign_key_status_label.config(text="No keys loaded", foreground="red")
-    
-    def load_input_file(self):
+            self.set_status("No shared keys found in Keys tab.", True)
+        self.update_key_labels()
+
+    def load_private_key_file(self):
+        filename = filedialog.askopenfilename(filetypes=[("Keys", "*.pem *.der"), ("All", "*.*")])
+        if not filename: return
+        
         try:
-            filename = filedialog.askopenfilename(title="Select input file")
-            if filename:
+            # Try PEM then DER
+            try:
+                data = utils.read_file_text(filename)
+                self.private_key = rsa_module.load_private_key_from_pem(data)
+            except:
                 data = utils.read_file_bytes(filename)
-                self.input_text.delete('1.0', tk.END)
-                
-                if self.input_format.get() == "ASCII":
-                    self.input_text.insert('1.0', utils.bytes_to_ascii(data))
-                else:
-                    self.input_text.insert('1.0', utils.bytes_to_hex(data))
+                self.private_key = rsa_module.load_private_key_from_der(data)
+            
+            # Auto-deduce public
+            self.public_key = self.private_key.public_key()
+            self.update_key_labels()
+            self.set_status("Loaded Private Key and deduced Public Key.")
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to load file: {str(e)}")
-    
-    def save_output_file(self):
+            self.set_status(f"Failed to load private key: {str(e)}", True)
+
+    def load_public_key_file(self):
+        filename = filedialog.askopenfilename()
+        if not filename: return
+        # Logic similar to above...
         try:
-            output_data = self.output_text.get('1.0', tk.END).strip()
-            if not output_data:
-                messagebox.showwarning("Warning", "No output data to save!")
-                return
-            
-            filename = filedialog.asksaveasfilename(
-                title="Save output",
-                defaultextension=".bin",
-                filetypes=[("Binary files", "*.bin"), ("All files", "*.*")]
-            )
-            
-            if filename:
-                if self.output_format.get() == "ASCII":
-                    data = utils.ascii_to_bytes(output_data)
-                else:
-                    data = utils.hex_to_bytes(output_data)
-                
-                utils.write_file_bytes(filename, data)
-                messagebox.showinfo("Success", f"Output saved to {filename}")
+             try:
+                 data = utils.read_file_text(filename)
+                 self.public_key = rsa_module.load_public_key_from_pem(data)
+             except:
+                 data = utils.read_file_bytes(filename)
+                 self.public_key = rsa_module.load_public_key_from_der(data)
+             
+             # If we load a public key explicitly, do we keep the private key?
+             # User might be switching context. Let's keep private if it matches, else clear?
+             # Safer: just set public.
+             self.update_key_labels()
+             self.set_status("Loaded Public Key.")
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to save file: {str(e)}")
-    
-    def encrypt_data(self):
+             self.set_status(f"Failed to load public key: {str(e)}", True)
+
+    def do_encrypt(self):
         if not self.public_key:
-            messagebox.showerror("Error", "Please load a public key first!")
+            self.set_status("Encryption requires a Public Key.", True)
             return
-        
+            
         try:
-            input_data = self.input_text.get('1.0', tk.END).strip()
-            if not input_data:
-                messagebox.showwarning("Warning", "No input data!")
-                return
+            inp = self.enc_input.get('1.0', tk.END).strip()
+            if not inp: return
             
-            # Convert input to bytes
-            if self.input_format.get() == "ASCII":
-                plaintext = utils.ascii_to_bytes(input_data)
+            data = utils.ascii_to_bytes(inp) if self.enc_input_fmt.get() == "ASCII" else utils.hex_to_bytes(inp)
+            
+            cipher = rsa_module.rsa_encrypt(self.public_key, data, self.enc_algo.get())
+            
+            self.enc_output.delete('1.0', tk.END)
+            out_fmt = self.enc_output_fmt.get()
+            if out_fmt == "Hex":
+                self.enc_output.insert('1.0', utils.bytes_to_hex(cipher))
+            elif out_fmt == "Base64":
+                 self.enc_output.insert('1.0', utils.bytes_to_base64(cipher))
             else:
-                plaintext = utils.hex_to_bytes(input_data)
+                 # ASCII might fail for ciphertext
+                 try:
+                     self.enc_output.insert('1.0', utils.bytes_to_ascii(cipher))
+                 except:
+                     self.enc_output.insert('1.0', "[Cannot display binary as ASCII]")
             
-            # Encrypt
-            algorithm = self.encrypt_algo.get()
-            ciphertext = rsa_module.rsa_encrypt(self.public_key, plaintext, algorithm)
-            
-            # Display output
-            self.output_text.delete('1.0', tk.END)
-            if self.output_format.get() == "ASCII":
-                self.output_text.insert('1.0', utils.bytes_to_ascii(ciphertext))
-            else:
-                self.output_text.insert('1.0', utils.bytes_to_hex(ciphertext))
-            
-            messagebox.showinfo("Success", "Data encrypted successfully!")
-            
+            self.set_status("Encryption successful.")
         except Exception as e:
-            messagebox.showerror("Error", f"Encryption failed: {str(e)}")
-    
-    def decrypt_data(self):
+            self.set_status(f"Encryption failed: {str(e)}", True)
+
+    def do_decrypt(self):
         if not self.private_key:
-            messagebox.showerror("Error", "Please load a private key first!")
+            self.set_status("Decryption requires a Private Key.", True)
             return
-        
+            
         try:
-            input_data = self.input_text.get('1.0', tk.END).strip()
-            if not input_data:
-                messagebox.showwarning("Warning", "No input data!")
-                return
+            inp = self.enc_output.get('1.0', tk.END).strip()
+            # If user wants to decrypt input box, maybe we should reuse that?
+            # But usually flow is Input -> Output.
+            # Let's assume user puts ciphertext in INPUT box if they want to decrypt external data.
+            # But for testing, they might want to decrypt what they just encrypted.
+            # Let's check INPUT box.
+            if not inp:
+                 inp = self.enc_input.get('1.0', tk.END).strip()
             
-            # Convert input to bytes
-            if self.input_format.get() == "ASCII":
-                ciphertext = utils.ascii_to_bytes(input_data)
+            if not inp: return
+             
+            # Auto-detect format? Hard. Use selected format
+            # Wait, ciphertext is usually Hex/Base64.
+            fmt = self.enc_input_fmt.get()
+            if fmt == "ASCII":
+                # User likely pasted Base64/Hex but left radio on ASCII? 
+                # Or they try to decrypt raw bytes?
+                data = utils.ascii_to_bytes(inp) # Likely wrong for ciphertext
             else:
-                ciphertext = utils.hex_to_bytes(input_data)
+                data = utils.hex_to_bytes(inp)
             
-            # Decrypt
-            algorithm = self.encrypt_algo.get()
-            plaintext = rsa_module.rsa_decrypt(self.private_key, ciphertext, algorithm)
+            plain = rsa_module.rsa_decrypt(self.private_key, data, self.enc_algo.get())
             
-            # Display output
-            self.output_text.delete('1.0', tk.END)
-            if self.output_format.get() == "ASCII":
-                self.output_text.insert('1.0', utils.bytes_to_ascii(plaintext))
-            else:
-                self.output_text.insert('1.0', utils.bytes_to_hex(plaintext))
+            # Display
+            self.enc_output.delete('1.0', tk.END)
+            # Plaintext is usually ASCII
+            try:
+                self.enc_output.insert('1.0', utils.bytes_to_ascii(plain))
+            except:
+                self.enc_output.insert('1.0', utils.bytes_to_hex(plain))
             
-            messagebox.showinfo("Success", "Data decrypted successfully!")
-            
+            self.set_status("Decryption successful.")
         except Exception as e:
-            messagebox.showerror("Error", f"Decryption failed: {str(e)}")
-    
-    def load_message_file(self):
-        try:
-            filename = filedialog.askopenfilename(title="Select message file")
-            if filename:
-                data = utils.read_file_bytes(filename)
-                self.message_text.delete('1.0', tk.END)
-                
-                if self.msg_format.get() == "ASCII":
-                    self.message_text.insert('1.0', utils.bytes_to_ascii(data))
-                else:
-                    self.message_text.insert('1.0', utils.bytes_to_hex(data))
-        except Exception as e:
-            messagebox.showerror("Error", f"Failed to load file: {str(e)}")
-    
-    def sign_message(self):
+            self.set_status(f"Decryption failed: {str(e)}", True)
+
+    def do_sign(self):
         if not self.private_key:
-            messagebox.showerror("Error", "Please load a private key first!")
+            self.set_status("Signing requires a Private Key.", True)
             return
         
         try:
-            message_data = self.message_text.get('1.0', tk.END).strip()
-            if not message_data:
-                messagebox.showwarning("Warning", "No message to sign!")
-                return
+            msg = self.sig_input.get('1.0', tk.END).strip()
+            data = utils.ascii_to_bytes(msg) # Sign text message usually
             
-            # Convert message to bytes
-            if self.msg_format.get() == "ASCII":
-                message = utils.ascii_to_bytes(message_data)
-            else:
-                message = utils.hex_to_bytes(message_data)
+            sig = rsa_module.rsa_sign(self.private_key, data, self.sig_algo.get())
             
-            # Sign
-            algorithm = self.sign_algo.get()
-            signature = rsa_module.rsa_sign(self.private_key, message, algorithm)
-            
-            # Display signature
-            self.signature_text.delete('1.0', tk.END)
-            self.signature_text.insert('1.0', utils.bytes_to_hex(signature))
-            
-            self.verify_result_label.config(text="")
-            messagebox.showinfo("Success", "Message signed successfully!")
+            self.sig_output.delete('1.0', tk.END)
+            self.sig_output.insert('1.0', utils.bytes_to_hex(sig))
+            self.set_status("Signed message successfully.")
             
         except Exception as e:
-            messagebox.showerror("Error", f"Signing failed: {str(e)}")
-    
-    def verify_signature(self):
+            self.set_status(f"Signing failed: {str(e)}", True)
+
+    def do_verify(self):
         if not self.public_key:
-            messagebox.showerror("Error", "Please load a public key first!")
+            self.set_status("Verification requires a Public Key.", True)
             return
-        
+            
         try:
-            message_data = self.message_text.get('1.0', tk.END).strip()
-            signature_data = self.signature_text.get('1.0', tk.END).strip()
+            msg = self.sig_input.get('1.0', tk.END).strip()
+            data = utils.ascii_to_bytes(msg)
             
-            if not message_data or not signature_data:
-                messagebox.showwarning("Warning", "Need both message and signature!")
-                return
+            sig_hex = self.sig_output.get('1.0', tk.END).strip()
+            sig = utils.hex_to_bytes(sig_hex)
             
-            # Convert to bytes
-            if self.msg_format.get() == "ASCII":
-                message = utils.ascii_to_bytes(message_data)
+            valid = rsa_module.rsa_verify(self.public_key, data, sig, self.sig_algo.get())
+            if valid:
+                self.set_status("✓ Signature Valida!")
             else:
-                message = utils.hex_to_bytes(message_data)
-            
-            signature = utils.hex_to_bytes(signature_data)
-            
-            # Verify
-            algorithm = self.sign_algo.get()
-            is_valid = rsa_module.rsa_verify(self.public_key, message, signature, algorithm)
-            
-            if is_valid:
-                self.verify_result_label.config(text="✓ VALID SIGNATURE", foreground="green")
-                messagebox.showinfo("Verification", "Signature is VALID!")
-            else:
-                self.verify_result_label.config(text="✗ INVALID SIGNATURE", foreground="red")
-                messagebox.showwarning("Verification", "Signature is INVALID!")
-            
+                self.set_status("❌ Signature INVALID!", True)
+        
         except Exception as e:
-            self.verify_result_label.config(text="✗ VERIFICATION FAILED", foreground="red")
-            messagebox.showerror("Error", f"Verification failed: {str(e)}")
-    
-    def clear_crypt_fields(self):
-        self.input_text.delete('1.0', tk.END)
-        self.output_text.delete('1.0', tk.END)
-    
-    def clear_sign_fields(self):
-        self.message_text.delete('1.0', tk.END)
-        self.signature_text.delete('1.0', tk.END)
-        self.verify_result_label.config(text="")
+            self.set_status(f"Verification error: {str(e)}", True)
