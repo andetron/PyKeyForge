@@ -153,7 +153,7 @@ class RSAKeysTab:
             f = ttk.Frame(scrollable_frame)
             f.pack(fill='x', pady=5, padx=5)
             ttk.Label(f, text=name + ":", font=('bold')).pack(anchor='w')
-            txt = tk.Text(f, height=3, wrap=tk.WORD, height=3) # Plain text for easier coloring if needed
+            txt = tk.Text(f, height=3, wrap=tk.WORD) # Plain text for easier coloring if needed
             txt.pack(fill='x', expand=True)
             self.comp_widgets[key] = txt
         
